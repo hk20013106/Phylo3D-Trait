@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from plotly.colors import get_colorscale, sample_colorscale, unlabel_rgb
 
@@ -20,6 +20,7 @@ from phylo3d_trait.renderer import (
     DEFAULT_TIP_LABEL_OFFSET_FRACTION,
     _build_branch_curtains_geometry,
     _generate_rescaled_ticks,
+    _fixed_trait_domain,
     _validate_axis_scale,
 )
 
@@ -79,6 +80,7 @@ def _scene_transform(
     baseline_y: float,
     trait_axis_scale: float,
     tree_axis_scale: float = 1.0,
+    fixed_bounds: Optional[Tuple[float, float]] = None,
 ):
     mins = [
         float(plot_data.x_min),
@@ -90,6 +92,8 @@ def _scene_transform(
         max(float(plot_data.trait_max), baseline_y),
         float(plot_data.time_max),
     ]
+    if fixed_bounds is not None:
+        mins[1], maxs[1] = fixed_bounds
     centers = [(a + b) / 2.0 for a, b in zip(mins, maxs)]
     spans = [max(b - a, 1e-9) for a, b in zip(mins, maxs)]
     scales = [2.8 * tree_axis_scale / spans[0], 2.0 * trait_axis_scale / spans[1], 2.4 / spans[2]]
@@ -126,6 +130,7 @@ def _build_payload(
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
     tree_axis_scale: float = 1.0,
+    trait_range: Optional[Tuple[float, float]] = None,
 ) -> Dict[str, Any]:
     opacity = _validate_opacity(opacity)
     if projection not in {"orthographic", "perspective"}:
@@ -154,6 +159,9 @@ def _build_payload(
             else plot_data.trait_min
         )
     )
+    fixed = _fixed_trait_domain(plot_data, trait_range)
+    if fixed is not None:
+        baseline = fixed[0]
     trait_cmin = float(plot_data.trait_min)
     trait_cmax = float(plot_data.trait_max)
     if trait_cmin == trait_cmax:
@@ -169,10 +177,13 @@ def _build_payload(
     else:
         mesh_cmin, mesh_cmax = trait_cmin, trait_cmax
 
+    if fixed is not None:
+        trait_cmin, trait_cmax = mesh_cmin, mesh_cmax = fixed[:2]
+
     mx, my, mz, mi, mj, mk, intensity = _build_branch_curtains_geometry(
         plot_data, baseline, curtain_color_mode
     )
-    convert = _scene_transform(plot_data, baseline, trait_axis_scale, tree_axis_scale)
+    convert = _scene_transform(plot_data, baseline, trait_axis_scale, tree_axis_scale, fixed[:2] if fixed is not None else None)
 
     positions: List[float] = []
     for x, y, z in zip(mx, my, mz):
@@ -277,6 +288,8 @@ def _build_payload(
         num_ticks=5,
         include_baseline=True,
     )
+    if fixed is not None:
+        y_tickvals, y_ticktext = fixed[2:]
     if not y_tickvals:
         d_min = min(float(plot_data.trait_min), baseline)
         d_max = float(plot_data.trait_max)
@@ -308,6 +321,8 @@ def _build_payload(
     bx_max = float(plot_data.x_max)
     by_min = min(float(plot_data.trait_min), baseline)
     by_max = max([float(v) for v in y_tickvals] + [float(plot_data.trait_max)])
+    if fixed is not None:
+        by_min, by_max = fixed[:2]
     bz_min = float(plot_data.time_min)
     bz_max = float(plot_data.time_max)
 
@@ -396,8 +411,8 @@ def _build_payload(
         "title": plot_data.title,
         "colorbar": {
             "colors": gradient,
-            "raw_min": float(plot_data.raw_trait_min),
-            "raw_max": float(plot_data.raw_trait_max),
+            "raw_min": float(trait_range[0]) if fixed is not None else float(plot_data.raw_trait_min),
+            "raw_max": float(trait_range[1]) if fixed is not None else float(plot_data.raw_trait_max),
         },
         "stats": {
             "vertices": len(positions) // 3,
@@ -635,10 +650,53 @@ hoverGuide.style.display="none";
 }
 
 function escXml(v){return String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;")}
+// Measure the rendered tree, axes and species labels (not interactive UI).
+// Fitting on export avoids permanently changing the user's camera or scales.
+function exportBounds(M){
+    const b=DATA.axes.bounds,w=canvas.clientWidth,h=canvas.clientHeight;
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    function add(x,y){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)}
+    for(const x of [b.x_min,b.x_max])for(const y of [b.y_min,b.y_max])for(const z of [b.z_min,b.z_max]){
+        const p=toScreen(project(M,[x,y,z]));add(p[0],p[1]);
+    }
+    const root=document.getElementById("wrap").getBoundingClientRect();
+    for(const el of [...le,...axesSvg.querySelectorAll(".axis-line,.axis-tick,.axis-label,.axis-title")]){
+        if(el.style.display==="none")continue;
+        const r=el.getBoundingClientRect();add(r.left-root.left,r.top-root.top);add(r.right-root.left,r.bottom-root.top);
+    }
+    return {left,right,top,bottom,w,h};
+}
 function currentExportSvg(){
-render();
+    const savedZoom=zoom,savedMouse=lastMouse,wrap=document.getElementById("wrap"),savedWidth=wrap.style.width,savedHeight=wrap.style.height;
+    try{
+        // A narrow browser window may not leave room for labels and colorbar.
+        const maxLabel=Math.max(0,...le.map(el=>el.getBoundingClientRect().width));
+        wrap.style.width=Math.max(canvas.clientWidth,900,Math.ceil(2*maxLabel+300),Math.ceil(document.getElementById("title").scrollWidth+40))+"px";
+        wrap.style.height=Math.max(canvas.clientHeight,600)+"px";
+        lastMouse=null;tooltip.style.display="none";hoverMarker.style.display="none";hoverGuide.style.display="none";
+        for(let i=0;i<16;i++){
+            render();
+            const b=exportBounds(currentM);
+            const m=20,rightMargin=96,topMargin=DATA.title?48:20;
+            if(b.left>=m&&b.right<=b.w-rightMargin&&b.top>=topMargin&&b.bottom<=b.h-m)return captureExportSvg();
+            // Camera zoom scales all projected distances from the viewport center.
+            // Text size stays fixed, so remeasure after every adjustment.
+            const cx=b.w/2,cy=b.h/2;
+            const factor=Math.max((cx-b.left)/(cx-m),(b.right-cx)/(cx-rightMargin),(cy-b.top)/(cy-topMargin),(b.bottom-cy)/(cy-m),1.08);
+            zoom*=factor*1.05;
+        }
+        throw new Error("Could not fit complete tree and labels into export; enlarge the browser window.");
+    }finally{
+        zoom=savedZoom;lastMouse=savedMouse;wrap.style.width=savedWidth;wrap.style.height=savedHeight;render();
+    }
+}
+function captureExportSvg(){
 const w=canvas.clientWidth,h=canvas.clientHeight,raster=canvas.toDataURL("image/png");
-const axisMarkup=axesSvg.innerHTML;
+const axisMarkup=Array.from(axesSvg.querySelectorAll(".axis-line,.axis-tick,.axis-label,.axis-title")).filter(el=>el.style.display!=="none").map(el=>{
+    const copy=el.cloneNode(true),style=getComputedStyle(el);
+    for(const name of ["stroke","stroke-width","stroke-linecap","fill","font-family","font-size","font-weight"])copy.setAttribute(name,style.getPropertyValue(name));
+    return copy.outerHTML;
+}).join("");
 let labelMarkup="";
 for(const el of le){if(el.style.display==="none")continue;const r=el.getBoundingClientRect(),root=document.getElementById("wrap").getBoundingClientRect();labelMarkup+='<text x="'+(r.left-root.left).toFixed(2)+'" y="'+(r.top-root.top+12).toFixed(2)+'" font-family="Arial,sans-serif" font-size="12" fill="#222">'+escXml(el.textContent)+'</text>'}
 const colors=DATA.colorbar.colors,stopsSvg=colors.map((c,i)=>'<stop offset="'+(i/(colors.length-1)*100).toFixed(2)+'%" stop-color="rgb('+c.map(x=>Math.round(x*255)).join(",")+')" />').join("");
@@ -651,7 +709,7 @@ function downloadBlob(blob,name){const a=document.createElement("a");a.href=URL.
 function exportSvg(){downloadBlob(new Blob([currentExportSvg()],{type:"image/svg+xml;charset=utf-8"}),"phylo3d_trait.svg")}
 function exportPng(){
 const svg=currentExportSvg(),blob=new Blob([svg],{type:"image/svg+xml;charset=utf-8"}),url=URL.createObjectURL(blob),img=new Image();
-img.onload=()=>{const scale=2,c=document.createElement("canvas");c.width=Math.round(canvas.clientWidth*scale);c.height=Math.round(canvas.clientHeight*scale);const ctx=c.getContext("2d");ctx.scale(scale,scale);ctx.drawImage(img,0,0,canvas.clientWidth,canvas.clientHeight);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"phylo3d_trait.png"),"image/png")};
+img.onload=()=>{const scale=2,c=document.createElement("canvas");c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);const ctx=c.getContext("2d");ctx.scale(scale,scale);ctx.drawImage(img,0,0,img.width,img.height);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"phylo3d_trait.png"),"image/png")};
 img.onerror=()=>{URL.revokeObjectURL(url);fail("PNG export failed")};img.src=url
 }
 document.getElementById("reset-view").addEventListener("click",()=>{yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;perspectiveStrength=initialStrength;treeScale=initialTreeScale;traitScale=initialTraitScale;syncPerspective();syncAxisScales();render()});
@@ -702,6 +760,7 @@ def build_four_layer_html(
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
     tree_axis_scale: float = 1.0,
+    trait_range: Optional[Tuple[float, float]] = None,
 ) -> str:
     """Build an interactive four-layer WebGL2 HTML visualization string.
 
@@ -730,6 +789,7 @@ def build_four_layer_html(
         projection=projection,
         perspective_strength=perspective_strength,
         tree_axis_scale=tree_axis_scale,
+        trait_range=trait_range,
     )
     return _HTML.replace(
         "__PHYLO3D_PAYLOAD__",
@@ -760,6 +820,7 @@ def write_four_layer_html(
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
     tree_axis_scale: float = 1.0,
+    trait_range: Optional[Tuple[float, float]] = None,
 ) -> Dict[str, Any]:
     """Write interactive WebGL2 HTML; projection options match build_four_layer_html."""
     payload = _build_payload(
@@ -783,6 +844,7 @@ def write_four_layer_html(
         projection=projection,
         perspective_strength=perspective_strength,
         tree_axis_scale=tree_axis_scale,
+        trait_range=trait_range,
     )
     html = _HTML.replace(
         "__PHYLO3D_PAYLOAD__",

@@ -109,6 +109,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Linearly remap raw trait values [min, max] to custom display range [START, END] (e.g. 13 5)"
     )
     plot_parser.add_argument(
+        "--trait-range", nargs=2, type=float, default=None, metavar=("MIN", "MAX"),
+        help="Fixed raw trait axis and color range; baseline becomes MIN. Values outside the range are rejected."
+    )
+    plot_parser.add_argument(
         "--trait-display-offset", type=float, default=None,
         help="Display offset subtracted from raw trait (display_trait = raw_trait - OFFSET). Maps raw trait = OFFSET to display Y = 0."
     )
@@ -244,6 +248,7 @@ def run_plot(args: argparse.Namespace) -> int:
                 curtain_color_mode=args.curtain_color_mode,
                 trait_axis_scale=args.trait_axis_scale,
                 tree_axis_scale=args.tree_axis_scale,
+                trait_range=args.trait_range,
                 tip_label_offset=args.tip_label_offset,
                 show_tip_labels=not args.no_labels,
                 show_centerline=not args.no_centerline,
@@ -284,6 +289,7 @@ def run_plot(args: argparse.Namespace) -> int:
                 curtain_color_mode=args.curtain_color_mode,
                 trait_axis_scale=args.trait_axis_scale,
                 tree_axis_scale=args.tree_axis_scale,
+                trait_range=args.trait_range,
                 tip_label_offset=args.tip_label_offset,
                 show_x_axis=not args.no_x_axis,
                 show_y_axis=not args.no_y_axis,

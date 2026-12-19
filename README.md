@@ -171,6 +171,25 @@ These are independent visual axis multipliers. Scientific trait values,
 divergence times, colors, and topology remain unchanged. Plotly supports the
 CLI/API scales; the live width and height sliders are Four-Layer controls.
 
+### Fixed trait axis and color scale
+
+For comparison across datasets, specify a shared **raw** trait interval in either renderer:
+
+```bash
+--trait-range 4.5 13.0
+```
+
+This fixes both the trait height axis (Y) and color scale, and places the curtain
+baseline at the lower bound. Values outside the interval are rejected rather
+than clipped. Raw trait values and divergence times remain unchanged. The option
+works with `--trait-display-offset`, but not the dataset-relative
+`--trait-display-range`. Omitting it preserves the automatic range.
+
+Four-Layer PNG/SVG exports automatically fit the complete tree, visible axes,
+species labels and colorbar, even if the current browser view is cropped.
+The export retains the current orientation, perspective and axis proportions,
+and restores the original interactive zoom after capture.
+
 ---
 
 ## 5. Examples
