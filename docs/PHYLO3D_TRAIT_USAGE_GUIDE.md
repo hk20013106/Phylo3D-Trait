@@ -137,6 +137,7 @@ Frequently used options:
 - `--baseline-raw-value`
 - `--trait-display-offset`
 - `--trait-display-range`
+- `--trait-range MIN MAX` (fixed raw trait axis and color scale)
 - `--trait-axis-scale` (trait height, Y)
 - `--tree-axis-scale` (tree width, X)
 - `--camera-preset {elife,root_front,tips_front}`
@@ -154,6 +155,16 @@ The four-layer HTML Perspective slider changes the camera projection without cha
 `--reverse-colorscale` reverses color lookup only; it must not be used as a substitute for changing trait geometry.
 
 `--tree-axis-scale` and `--trait-axis-scale` set independent positive visual multipliers (default 1.0) for X and Y, respectively. They do not alter scientific values, colors or topology. Both backends accept them. The Four-Layer HTML provides live Tree width and Trait height sliders (normally 0.25–4×; extended to include the initial CLI value). The sliders show absolute multipliers, Reset restores the initial values, and PNG/SVG export uses the current shape. Use wheel zoom if the stretched tree exceeds the viewport.
+
+For comparable plots, e.g. Hb4, use `--trait-range 4.5 13.0` in every command.
+Both backends use the fixed raw interval for height ticks and colors, and replace
+the curtain baseline with the lower bound. Values outside the interval are
+rejected, not truncated. An offset can be combined with this option, but a
+dataset-relative `--trait-display-range` cannot. Color direction is unchanged.
+
+PNG/SVG export in Four-Layer automatically fits the whole tree and visible labels
+and axes, with room for the colorbar. It preserves orientation, perspective and
+axis proportions; the interactive zoom and viewport are restored afterward.
 
 ## 6. Installation and development
 

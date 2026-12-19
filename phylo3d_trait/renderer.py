@@ -318,6 +318,37 @@ def _generate_rescaled_ticks(
     return tickvals, ticktext
 
 
+def _fixed_trait_domain(plot_data: PlotData, trait_range):
+    """Return fixed display bounds and raw-labelled ticks for a scientific range."""
+    if trait_range is None:
+        return None
+    try:
+        lo, hi = map(float, trait_range)
+    except (TypeError, ValueError) as err:
+        raise ValueError("trait_range requires two finite increasing raw trait values") from err
+    if not math.isfinite(lo) or not math.isfinite(hi) or not math.isfinite(hi - lo) or (hi - lo) / 4 <= 0:
+        raise ValueError("trait_range requires two finite increasing raw trait values")
+    if plot_data.trait_display_range is not None:
+        raise ValueError("trait_range cannot be combined with dataset-relative trait_display_range; use trait_display_offset instead")
+    if plot_data.raw_trait_min < lo or plot_data.raw_trait_max > hi:
+        raise ValueError(
+            f"Raw trait values [{plot_data.raw_trait_min}, {plot_data.raw_trait_max}] "
+            f"fall outside fixed trait_range [{lo}, {hi}]"
+        )
+    step_target = (hi - lo) / 4
+    power = 10 ** math.floor(math.log10(step_target))
+    step = min((power, 2 * power, 5 * power, 10 * power), key=lambda x: abs(x - step_target))
+    raw_ticks = [lo] + [
+        i * step for i in range(math.floor(lo / step) + 1, math.ceil(hi / step))
+        if lo < i * step < hi
+    ] + [hi]
+    return (
+        plot_data.raw_to_display(lo), plot_data.raw_to_display(hi),
+        [plot_data.raw_to_display(v) for v in raw_ticks],
+        [f"{v:.10g}" for v in raw_ticks],
+    )
+
+
 def _validate_axis_scale(value: float, name: str) -> float:
     """Validate a positive, finite visual axis multiplier."""
     try:
@@ -357,6 +388,7 @@ def build_figure(
     show_internal_hover: bool = True,
     projection: Optional[str] = None,
     tree_axis_scale: float = 1.0,
+    trait_range: Optional[Tuple[float, float]] = None,
 ) -> go.Figure:
     """Construct an interactive Plotly 3D Figure in clean publication style with eLife-style camera.
 
@@ -389,6 +421,7 @@ def build_figure(
             hover, color domain, time or tree-layout geometry). Example: 0.5
             halves the Trait visual height. Must be finite and > 0.
         tree_axis_scale: Visual scale factor for the Tree Layout (X) axis only.
+        trait_range: Fixed raw trait axis/color domain, with baseline at its lower bound.
         tip_label_offset: Outward offset of terminal species labels beyond the
             present plane (``time_min``), expressed as a fraction of the
             Time-before-present span. ``None`` (default) uses
@@ -425,6 +458,9 @@ def build_figure(
     eff_baseline_y = baseline_y if baseline_y is not None else plot_data.baseline_y
     if eff_baseline_y is None:
         eff_baseline_y = plot_data.trait_min
+    fixed = _fixed_trait_domain(plot_data, trait_range)
+    if fixed is not None:
+        eff_baseline_y = fixed[0]
 
     if curtain_color_mode not in {"height", "branch"}:
         raise ValueError(
@@ -451,6 +487,9 @@ def build_figure(
         mesh_cmin = trait_cmin
         mesh_cmax = trait_cmax
 
+    if fixed is not None:
+        trait_cmin, trait_cmax = mesh_cmin, mesh_cmax = fixed[:2]
+
     fig = go.Figure()
 
     # 1. Build continuous curtain mesh surfaces (Mesh3d)
@@ -471,6 +510,9 @@ def build_figure(
         num_ticks=5,
         include_baseline=(curtain_color_mode == "height"),
     )
+
+    if fixed is not None:
+        y_tickvals, y_ticktext = colorbar_tickvals, colorbar_ticktext = fixed[2:]
 
     if show_mesh and plot_data.segments:
         (
@@ -494,7 +536,7 @@ def build_figure(
                 len=0.75,
                 x=1.02,
             )
-            if is_transformed and colorbar_tickvals:
+            if (is_transformed or fixed is not None) and colorbar_tickvals:
                 cb_dict["tickmode"] = "array"
                 cb_dict["tickvals"] = colorbar_tickvals
                 cb_dict["ticktext"] = colorbar_ticktext
@@ -809,7 +851,9 @@ def build_figure(
         spikesides=True,
         spikecolor="#999999",
     )
-    if is_transformed and y_tickvals:
+    if fixed is not None:
+        yaxis_cfg.update(range=list(fixed[:2]), autorange=False)
+    if (is_transformed or fixed is not None) and y_tickvals:
         yaxis_cfg["tickmode"] = "array"
         yaxis_cfg["tickvals"] = y_tickvals
         yaxis_cfg["ticktext"] = y_ticktext

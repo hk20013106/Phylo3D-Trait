@@ -4,6 +4,9 @@ All notable user-visible changes are documented here.
 
 ## [Unreleased]
 
+- Fixed Four-Layer PNG/SVG export cropping after zooming or stretching; the export fits the complete tree, axes and visible species labels, preserves the active orientation and proportions, and restores the interactive view. Standalone SVG embeds the axis styles.
+- Added optional `--trait-range MIN MAX` for a common raw trait axis/color interval across datasets in both backends; out-of-range data are rejected instead of truncated.
+
 - Added independent live tree-width (X) and trait-height (Y) controls to the Four-Layer HTML, with reset/export support, plus the backward-compatible `--tree-axis-scale` option for both renderers.
 
 - Added optional perspective projection to both renderers and an adjustable 0–100 strength slider to Four-Layer WebGL2 HTML. Orthographic remains the default; exports use the active view.
