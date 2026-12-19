@@ -150,6 +150,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Initial camera viewing preset (default: 'elife')"
     )
     plot_parser.add_argument(
+        "--projection", choices=["orthographic", "perspective"], default="orthographic",
+        help="Camera projection (default: orthographic; perspective adds near/far scaling)"
+    )
+    plot_parser.add_argument(
+        "--perspective-strength", type=int, choices=range(101), metavar="0-100", default=None,
+        help="Four-layer perspective strength (default: 20 with --projection perspective; 0 = orthographic)"
+    )
+    plot_parser.add_argument(
         "--show-node-markers", action="store_true", help="Render diamond markers at ancestral nodes (default: False)"
     )
     plot_parser.add_argument(
@@ -201,6 +209,10 @@ def run_plot(args: argparse.Namespace) -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
+        if args.perspective_strength is not None and (
+            args.renderer != "four-layer" or args.projection != "perspective"
+        ):
+            raise ValueError("--perspective-strength requires --renderer four-layer --projection perspective")
         tree = parse_tree(tree_path)
         traits = load_trait_values(values_path)
         plot_data = build_plot_data(
@@ -233,6 +245,8 @@ def run_plot(args: argparse.Namespace) -> int:
                 centerline_color=args.centerline_color,
                 background=args.background,
                 camera_preset=args.camera_preset,
+                projection=args.projection,
+                perspective_strength=args.perspective_strength,
                 show_x_axis=not args.no_x_axis,
                 show_y_axis=not args.no_y_axis,
                 show_z_axis=not args.no_z_axis,
@@ -260,6 +274,7 @@ def run_plot(args: argparse.Namespace) -> int:
                 show_node_markers=args.show_node_markers,
                 background=args.background,
                 camera_preset=args.camera_preset,
+                projection=args.projection,
                 reverse_colorscale=args.reverse_colorscale,
                 curtain_color_mode=args.curtain_color_mode,
                 trait_axis_scale=args.trait_axis_scale,

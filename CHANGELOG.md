@@ -2,6 +2,10 @@
 
 All notable user-visible changes are documented here.
 
+## [Unreleased]
+
+- Added optional perspective projection to both renderers and an adjustable 0–100 strength slider to Four-Layer WebGL2 HTML. Orthographic remains the default; exports use the active view.
+
 ## [0.3.2] - 2026-09-30
 
 ### Archival and distribution

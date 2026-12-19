@@ -139,6 +139,10 @@ Frequently used options:
 - `--trait-display-range`
 - `--trait-axis-scale`
 - `--camera-preset {elife,root_front,tips_front}`
+- `--projection {orthographic,perspective}` (default: orthographic)
+- `--perspective-strength 0-100` (four-layer only, requires perspective; default: 20; 0 gives orthographic)
+
+The four-layer HTML Perspective slider changes the camera projection without changing scientific data or geometry. Reset restores the initial strength; PNG/SVG export uses the active view. The strength is not numerically calibrated to SigmaPlot.
 - `--tip-label-offset`
 - `--no-labels`
 - `--no-x-axis`, `--no-y-axis`, `--no-z-axis`

@@ -121,8 +121,20 @@ def _build_payload(
     show_z_axis: bool = True,
     show_tip_hover: bool = True,
     show_internal_hover: bool = True,
+    projection: str = "orthographic",
+    perspective_strength: Optional[int] = None,
 ) -> Dict[str, Any]:
     opacity = _validate_opacity(opacity)
+    if projection not in {"orthographic", "perspective"}:
+        raise ValueError("projection must be 'orthographic' or 'perspective'")
+    if perspective_strength is not None:
+        if (isinstance(perspective_strength, bool)
+                or not isinstance(perspective_strength, int)
+                or not 0 <= perspective_strength <= 100):
+            raise ValueError("perspective_strength must be an integer from 0 to 100")
+        if projection != "perspective":
+            raise ValueError("perspective_strength requires projection='perspective'")
+    strength = (20 if perspective_strength is None else perspective_strength) if projection == "perspective" else 0
     trait_axis_scale = float(trait_axis_scale)
     if not math.isfinite(trait_axis_scale) or trait_axis_scale <= 0:
         raise ValueError("trait_axis_scale must be finite and > 0")
@@ -376,6 +388,7 @@ def _build_payload(
         },
         "background": background,
         "camera_eye": [float(eye[k]) for k in ("x", "y", "z")],
+        "perspective_strength": strength,
         "title": plot_data.title,
         "colorbar": {
             "colors": gradient,
@@ -412,10 +425,13 @@ html,body,#wrap{margin:0;width:100%;height:100%;overflow:hidden;font-family:Aria
 #toolbar{position:absolute;right:14px;top:12px;display:flex;gap:4px;z-index:120}
 #toolbar button{font:12px Arial,sans-serif;padding:5px 8px;border:1px solid #c9c9c9;border-radius:4px;background:rgba(255,255,255,.94);color:#333;cursor:pointer}
 #toolbar button:hover{background:#f2f2f2}
+#perspective-control{position:absolute;left:10px;bottom:44px;display:flex;align-items:center;gap:6px;padding:6px 8px;background:rgba(255,255,255,.94);border:1px solid #ddd;border-radius:4px;font:12px Arial,sans-serif;color:#333}
+#perspective-strength{width:100px}
 #err{display:none;position:absolute;inset:20px;background:#fff4f4;border:1px solid #b00;padding:16px;color:#900;white-space:pre-wrap}
 </style></head>
 <body><div id="wrap"><canvas id="gl"></canvas><svg id="axes"></svg><div id="labels"></div><div id="tooltip"></div><div id="title"></div><div id="toolbar"><button id="reset-view" type="button">Reset</button><button id="download-png" type="button">PNG</button><button id="download-svg" type="button">SVG</button></div>
 <div id="cb"><div id="grad"></div><div id="mx"></div><div id="mn"></div></div>
+<label id="perspective-control">Perspective <input id="perspective-strength" type="range" min="0" max="100" step="1" value="0"><output id="perspective-value">0%</output></label>
 <div id="badge"></div><div id="err"></div></div>
 <script>
 "use strict";
@@ -455,7 +471,18 @@ function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r
 function project(m,p){const x=p[0],y=p[1],z=p[2],w=m[3]*x+m[7]*y+m[11]*z+m[15];return[(m[0]*x+m[4]*y+m[8]*z+m[12])/w,(m[1]*x+m[5]*y+m[9]*z+m[13])/w,(m[2]*x+m[6]*y+m[10]*z+m[14])/w]}
 
 const iv=norm(DATA.camera_eye),initialYaw=Math.atan2(iv[0],iv[2]),initialPitch=Math.asin(Math.max(-.98,Math.min(.98,iv[1]))),initialZoom=2.2;let yaw=initialYaw,pitch=initialPitch,zoom=initialZoom,drag=false,lx=0,ly=0;
-function mvp(){const d=4,cp=Math.cos(pitch),eye=[d*cp*Math.sin(yaw),d*Math.sin(pitch),d*cp*Math.cos(yaw)],a=canvas.width/canvas.height;return mul(ortho(-zoom*a,zoom*a,-zoom,zoom,-20,20),look(eye))}
+// Perspective strength controls the distance to the camera, not the scientific coordinates.
+const initialStrength=DATA.perspective_strength||0;
+let perspectiveStrength=initialStrength;
+const perspectiveInput=document.getElementById("perspective-strength"),perspectiveValue=document.getElementById("perspective-value");
+function syncPerspective(){perspectiveInput.value=String(perspectiveStrength);perspectiveValue.textContent=perspectiveStrength===0?"0% (orthographic)":perspectiveStrength+"%"}
+syncPerspective();
+const bounds=DATA.axes.bounds;
+const sceneRadius=DATA.labels.reduce((r,label)=>Math.max(r,Math.hypot(...label.position)),Math.max(1,Math.hypot(...["x","y","z"].map(k=>Math.max(Math.abs(bounds[k+"_min"]),Math.abs(bounds[k+"_max"]))))));
+// Keep the original orthographic framing at the scene center. For perspective,
+// d >= 2*radius ensures all scene points are in front of the camera at every orbit.
+function perspective(d,zoom,aspect,radius){const n=d-1.1*radius,f=d+1.1*radius,o=new Float32Array(16);o[0]=d/(zoom*aspect);o[5]=d/zoom;o[10]=-(f+n)/(f-n);o[11]=-1;o[14]=-2*f*n/(f-n);return o}
+function mvp(){const d=perspectiveStrength===0?4:200*sceneRadius/perspectiveStrength,cp=Math.cos(pitch),eye=[d*cp*Math.sin(yaw),d*Math.sin(pitch),d*cp*Math.cos(yaw)],a=canvas.width/canvas.height;const projection=perspectiveStrength===0?ortho(-zoom*a,zoom*a,-zoom,zoom,-20,20):perspective(d,zoom,a,sceneRadius);return mul(projection,look(eye))}
 
 const axesSvg=document.getElementById("axes");
 const svgYAxis=document.createElementNS("http://www.w3.org/2000/svg","line");svgYAxis.setAttribute("class","axis-line");axesSvg.appendChild(svgYAxis);
@@ -590,7 +617,8 @@ const svg=currentExportSvg(),blob=new Blob([svg],{type:"image/svg+xml;charset=ut
 img.onload=()=>{const scale=2,c=document.createElement("canvas");c.width=Math.round(canvas.clientWidth*scale);c.height=Math.round(canvas.clientHeight*scale);const ctx=c.getContext("2d");ctx.scale(scale,scale);ctx.drawImage(img,0,0,canvas.clientWidth,canvas.clientHeight);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"phylo3d_trait.png"),"image/png")};
 img.onerror=()=>{URL.revokeObjectURL(url);fail("PNG export failed")};img.src=url
 }
-document.getElementById("reset-view").addEventListener("click",()=>{yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;render()});
+document.getElementById("reset-view").addEventListener("click",()=>{yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;perspectiveStrength=initialStrength;syncPerspective();render()});
+perspectiveInput.addEventListener("input",()=>{perspectiveStrength=Number(perspectiveInput.value);syncPerspective();render()});
 document.getElementById("download-svg").addEventListener("click",exportSvg);
 document.getElementById("download-png").addEventListener("click",exportPng);
 
@@ -632,8 +660,14 @@ def build_four_layer_html(
     show_z_axis: bool = True,
     show_tip_hover: bool = True,
     show_internal_hover: bool = True,
+    projection: str = "orthographic",
+    perspective_strength: Optional[int] = None,
 ) -> str:
-    """Build an interactive four-layer WebGL2 HTML visualization string."""
+    """Build an interactive four-layer WebGL2 HTML visualization string.
+
+    Projection is orthographic by default; perspective uses strength 20 unless
+    specified (0-100, where 0 is orthographic).
+    """
     payload = _build_payload(
         plot_data,
         opacity=opacity,
@@ -652,6 +686,8 @@ def build_four_layer_html(
         show_z_axis=show_z_axis,
         show_tip_hover=show_tip_hover,
         show_internal_hover=show_internal_hover,
+        projection=projection,
+        perspective_strength=perspective_strength,
     )
     return _HTML.replace(
         "__PHYLO3D_PAYLOAD__",
@@ -679,8 +715,10 @@ def write_four_layer_html(
     show_z_axis: bool = True,
     show_tip_hover: bool = True,
     show_internal_hover: bool = True,
+    projection: str = "orthographic",
+    perspective_strength: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Write an interactive four-layer WebGL2 HTML visualization."""
+    """Write interactive WebGL2 HTML; projection options match build_four_layer_html."""
     payload = _build_payload(
         plot_data,
         opacity=opacity,
@@ -699,6 +737,8 @@ def write_four_layer_html(
         show_z_axis=show_z_axis,
         show_tip_hover=show_tip_hover,
         show_internal_hover=show_internal_hover,
+        projection=projection,
+        perspective_strength=perspective_strength,
     )
     html = _HTML.replace(
         "__PHYLO3D_PAYLOAD__",
