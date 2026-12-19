@@ -54,7 +54,7 @@ def _sample_colors(
     cmax: float,
     reverse: bool,
 ) -> List[List[float]]:
-    scale = get_colorscale(colorscale)
+    scale = colorscale if isinstance(colorscale, (list, tuple)) else get_colorscale(colorscale)
     span = cmax - cmin or 1.0
     positions = []
     for value in values:

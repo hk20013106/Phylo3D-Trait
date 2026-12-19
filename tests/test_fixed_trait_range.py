@@ -53,3 +53,29 @@ def test_invalid_ranges_rejected(domain):
 def test_cli_accepts_raw_bounds():
     args = build_parser().parse_args(["plot","-t","tree.nwk","-v","values.csv","-o","out.html","--trait-range","4.5","13"])
     assert args.trait_range == [4.5,13]
+
+
+def test_custom_raw_color_anchors_match_both_renderers():
+    d = data()
+    d.colorscale = [[0.0, "#B2182B"], [3.5 / 8.5, "#65CF60"],
+                    [5.5 / 8.5, "#2563EB"], [1.0, "#173B99"]]
+    fig = build_figure(d, trait_range=DOMAIN)
+    mesh = next(t for t in fig.data if t.name == "Branch Curtains")
+    assert list(map(tuple, mesh.colorscale)) == list(map(tuple, d.colorscale))
+    p = payload(d, trait_range=DOMAIN)
+    assert p["colorbar"]["colors"][0] == pytest.approx([178/255,24/255,43/255])
+    assert p["colorbar"]["colors"][-1] == pytest.approx([23/255,59/255,153/255])
+    # A branch whose trait is exactly 10 maps to the specified blue anchor.
+    from phylo3d_trait.four_layer_renderer import _sample_colors
+    blue = _sample_colors([10], d.colorscale, 4.5, 13, False)[0]
+    assert blue == pytest.approx([37/255,99/255,235/255], abs=0.02)
+
+
+def test_cli_parses_color_anchors():
+    args = build_parser().parse_args([
+        "plot", "-t", "tree.nwk", "-v", "values.csv", "-o", "out.html",
+        "--trait-range", "4.5", "13",
+        "--color-anchor", "4.5", "#B2182B",
+        "--color-anchor", "13", "#173B99",
+    ])
+    assert args.color_anchor == [["4.5", "#B2182B"], ["13", "#173B99"]]
