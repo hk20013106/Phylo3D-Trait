@@ -592,6 +592,7 @@ python -m phylo3d_trait.cli plot -h
 - `--trait-display-offset OFFSET`: Geometric zero shift ($Y_{\text{display}} = \text{Trait}_{\text{raw}} - \text{OFFSET}$). Axis ticks and hover tooltips still show raw scientific values.
 - `--trait-display-range START END`: Linear remapping of raw traits `[min, max]` to target display coordinates `[START, END]`.
 - `--trait-axis-scale SCALE`: Visual-only Trait ($Y$) axis aspect ratio multiplier (default: `1.0`). E.g., `0.5` compresses visual height by half; `1.5` stretches it by 150%. Scientific values, ticks, colors, and mesh coordinates remain uncorrupted.
+- `--tree-axis-scale SCALE`: Visual-only Tree Layout ($X$) axis multiplier (default: 1.0). E.g., 1.8 widens the species spacing. Both scales are independently adjustable in the Four-Layer HTML; Reset restores their initial CLI values, and PNG/SVG exports capture the current proportions. Scroll to zoom out if the tree exceeds the viewport.
 
 #### Camera, Labels & Viewport
 - `--camera-preset {elife, root_front, tips_front}`: Initial camera angle (default: `elife`).

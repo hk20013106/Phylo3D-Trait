@@ -137,7 +137,8 @@ Frequently used options:
 - `--baseline-raw-value`
 - `--trait-display-offset`
 - `--trait-display-range`
-- `--trait-axis-scale`
+- `--trait-axis-scale` (trait height, Y)
+- `--tree-axis-scale` (tree width, X)
 - `--camera-preset {elife,root_front,tips_front}`
 - `--projection {orthographic,perspective}` (default: orthographic)
 - `--perspective-strength 0-100` (four-layer only, requires perspective; default: 20; 0 gives orthographic)
@@ -152,7 +153,7 @@ The four-layer HTML Perspective slider changes the camera projection without cha
 
 `--reverse-colorscale` reverses color lookup only; it must not be used as a substitute for changing trait geometry.
 
-`--trait-axis-scale` is visual scaling only; it does not alter scientific trait values.
+`--tree-axis-scale` and `--trait-axis-scale` set independent positive visual multipliers (default 1.0) for X and Y, respectively. They do not alter scientific values, colors or topology. Both backends accept them. The Four-Layer HTML provides live Tree width and Trait height sliders (normally 0.25–4×; extended to include the initial CLI value). The sliders show absolute multipliers, Reset restores the initial values, and PNG/SVG export uses the current shape. Use wheel zoom if the stretched tree exceeds the viewport.
 
 ## 6. Installation and development
 

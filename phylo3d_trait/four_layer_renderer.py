@@ -20,6 +20,7 @@ from phylo3d_trait.renderer import (
     DEFAULT_TIP_LABEL_OFFSET_FRACTION,
     _build_branch_curtains_geometry,
     _generate_rescaled_ticks,
+    _validate_axis_scale,
 )
 
 FOUR_LAYER_PEELS = 4
@@ -77,6 +78,7 @@ def _scene_transform(
     plot_data: PlotData,
     baseline_y: float,
     trait_axis_scale: float,
+    tree_axis_scale: float = 1.0,
 ):
     mins = [
         float(plot_data.x_min),
@@ -90,7 +92,7 @@ def _scene_transform(
     ]
     centers = [(a + b) / 2.0 for a, b in zip(mins, maxs)]
     spans = [max(b - a, 1e-9) for a, b in zip(mins, maxs)]
-    scales = [2.8 / spans[0], 2.0 * trait_axis_scale / spans[1], 2.4 / spans[2]]
+    scales = [2.8 * tree_axis_scale / spans[0], 2.0 * trait_axis_scale / spans[1], 2.4 / spans[2]]
 
     def convert(x: float, y: float, z: float) -> List[float]:
         return [
@@ -123,6 +125,7 @@ def _build_payload(
     show_internal_hover: bool = True,
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
+    tree_axis_scale: float = 1.0,
 ) -> Dict[str, Any]:
     opacity = _validate_opacity(opacity)
     if projection not in {"orthographic", "perspective"}:
@@ -135,9 +138,8 @@ def _build_payload(
         if projection != "perspective":
             raise ValueError("perspective_strength requires projection='perspective'")
     strength = (20 if perspective_strength is None else perspective_strength) if projection == "perspective" else 0
-    trait_axis_scale = float(trait_axis_scale)
-    if not math.isfinite(trait_axis_scale) or trait_axis_scale <= 0:
-        raise ValueError("trait_axis_scale must be finite and > 0")
+    trait_axis_scale = _validate_axis_scale(trait_axis_scale, "trait_axis_scale")
+    tree_axis_scale = _validate_axis_scale(tree_axis_scale, "tree_axis_scale")
     if curtain_color_mode not in {"height", "branch"}:
         raise ValueError("curtain_color_mode must be 'height' or 'branch'")
     if background not in {"white", "transparent"}:
@@ -170,7 +172,7 @@ def _build_payload(
     mx, my, mz, mi, mj, mk, intensity = _build_branch_curtains_geometry(
         plot_data, baseline, curtain_color_mode
     )
-    convert = _scene_transform(plot_data, baseline, trait_axis_scale)
+    convert = _scene_transform(plot_data, baseline, trait_axis_scale, tree_axis_scale)
 
     positions: List[float] = []
     for x, y, z in zip(mx, my, mz):
@@ -389,6 +391,8 @@ def _build_payload(
         "background": background,
         "camera_eye": [float(eye[k]) for k in ("x", "y", "z")],
         "perspective_strength": strength,
+        "tree_axis_scale": tree_axis_scale,
+        "trait_axis_scale": trait_axis_scale,
         "title": plot_data.title,
         "colorbar": {
             "colors": gradient,
@@ -425,13 +429,19 @@ html,body,#wrap{margin:0;width:100%;height:100%;overflow:hidden;font-family:Aria
 #toolbar{position:absolute;right:14px;top:12px;display:flex;gap:4px;z-index:120}
 #toolbar button{font:12px Arial,sans-serif;padding:5px 8px;border:1px solid #c9c9c9;border-radius:4px;background:rgba(255,255,255,.94);color:#333;cursor:pointer}
 #toolbar button:hover{background:#f2f2f2}
-#perspective-control{position:absolute;left:10px;bottom:44px;display:flex;align-items:center;gap:6px;padding:6px 8px;background:rgba(255,255,255,.94);border:1px solid #ddd;border-radius:4px;font:12px Arial,sans-serif;color:#333}
-#perspective-strength{width:100px}
+#view-controls{position:absolute;left:10px;bottom:44px;display:flex;flex-direction:column;gap:4px;padding:6px 8px;background:rgba(255,255,255,.94);border:1px solid #ddd;border-radius:4px;font:12px Arial,sans-serif;color:#333}
+#view-controls label{display:grid;grid-template-columns:85px 110px 100px;align-items:center;gap:6px}
+#view-controls input{width:110px;margin:0}
+#view-controls output{font-variant-numeric:tabular-nums}
 #err{display:none;position:absolute;inset:20px;background:#fff4f4;border:1px solid #b00;padding:16px;color:#900;white-space:pre-wrap}
 </style></head>
 <body><div id="wrap"><canvas id="gl"></canvas><svg id="axes"></svg><div id="labels"></div><div id="tooltip"></div><div id="title"></div><div id="toolbar"><button id="reset-view" type="button">Reset</button><button id="download-png" type="button">PNG</button><button id="download-svg" type="button">SVG</button></div>
 <div id="cb"><div id="grad"></div><div id="mx"></div><div id="mn"></div></div>
-<label id="perspective-control">Perspective <input id="perspective-strength" type="range" min="0" max="100" step="1" value="0"><output id="perspective-value">0%</output></label>
+<div id="view-controls">
+<label id="perspective-control"><span>Perspective</span><input id="perspective-strength" type="range" min="0" max="100" step="1" value="0"><output id="perspective-value">0%</output></label>
+<label><span>Tree width (X)</span><input id="tree-width" type="range" min="0.25" max="4" step="any" value="1"><output id="tree-width-value">1.00×</output></label>
+<label><span>Trait height (Y)</span><input id="trait-height" type="range" min="0.25" max="4" step="any" value="1"><output id="trait-height-value">1.00×</output></label>
+</div>
 <div id="badge"></div><div id="err"></div></div>
 <script>
 "use strict";
@@ -478,11 +488,38 @@ const perspectiveInput=document.getElementById("perspective-strength"),perspecti
 function syncPerspective(){perspectiveInput.value=String(perspectiveStrength);perspectiveValue.textContent=perspectiveStrength===0?"0% (orthographic)":perspectiveStrength+"%"}
 syncPerspective();
 const bounds=DATA.axes.bounds;
-const sceneRadius=DATA.labels.reduce((r,label)=>Math.max(r,Math.hypot(...label.position)),Math.max(1,Math.hypot(...["x","y","z"].map(k=>Math.max(Math.abs(bounds[k+"_min"]),Math.abs(bounds[k+"_max"]))))));
+const initialTreeScale=DATA.tree_axis_scale,initialTraitScale=DATA.trait_axis_scale;
+let treeScale=initialTreeScale,traitScale=initialTraitScale;
+const treeInput=document.getElementById("tree-width"),traitInput=document.getElementById("trait-height");
+const treeValue=document.getElementById("tree-width-value"),traitValue=document.getElementById("trait-height-value");
+// Extend the interactive range to include any valid CLI starting value.
+for(const [input,initial] of [[treeInput,initialTreeScale],[traitInput,initialTraitScale]]){
+    input.min=String(Math.min(.25,initial));input.max=String(Math.max(4,initial));input.step="any";
+}
+function syncAxisScales(){
+    treeInput.value=String(treeScale);traitInput.value=String(traitScale);
+    treeValue.textContent=Number(treeScale.toPrecision(3))+"×";
+    traitValue.textContent=Number(traitScale.toPrecision(3))+"×";
+}
+syncAxisScales();
+// The payload already incorporates the initial CLI multipliers. Apply relative
+// changes once, in world space before the camera, for every GPU/CPU projection.
+function scaleMatrix(x,y){const m=new Float32Array(16);m[0]=x;m[5]=y;m[10]=m[15]=1;return m}
+function scaledSceneRadius(x,y){
+    const r=Math.hypot(...["x","y","z"].map((k,i)=>Math.max(Math.abs(bounds[k+"_min"]),Math.abs(bounds[k+"_max"]))*[x,y,1][i]));
+    return DATA.labels.reduce((r,l)=>Math.max(r,Math.hypot(l.position[0]*x,l.position[1]*y,l.position[2])),Math.max(1,r));
+}
 // Keep the original orthographic framing at the scene center. For perspective,
 // d >= 2*radius ensures all scene points are in front of the camera at every orbit.
 function perspective(d,zoom,aspect,radius){const n=d-1.1*radius,f=d+1.1*radius,o=new Float32Array(16);o[0]=d/(zoom*aspect);o[5]=d/zoom;o[10]=-(f+n)/(f-n);o[11]=-1;o[14]=-2*f*n/(f-n);return o}
-function mvp(){const d=perspectiveStrength===0?4:200*sceneRadius/perspectiveStrength,cp=Math.cos(pitch),eye=[d*cp*Math.sin(yaw),d*Math.sin(pitch),d*cp*Math.cos(yaw)],a=canvas.width/canvas.height;const projection=perspectiveStrength===0?ortho(-zoom*a,zoom*a,-zoom,zoom,-20,20):perspective(d,zoom,a,sceneRadius);return mul(projection,look(eye))}
+function mvp(){
+    const sx=treeScale/initialTreeScale,sy=traitScale/initialTraitScale,r=scaledSceneRadius(sx,sy);
+    const d=perspectiveStrength===0?4:200*r/perspectiveStrength,cp=Math.cos(pitch);
+    const eye=[d*cp*Math.sin(yaw),d*Math.sin(pitch),d*cp*Math.cos(yaw)],a=canvas.width/canvas.height;
+    const depth=Math.max(20,d+1.1*r);
+    const projection=perspectiveStrength===0?ortho(-zoom*a,zoom*a,-zoom,zoom,-depth,depth):perspective(d,zoom,a,r);
+    return mul(mul(projection,look(eye)),scaleMatrix(sx,sy));
+}
 
 const axesSvg=document.getElementById("axes");
 const svgYAxis=document.createElementNS("http://www.w3.org/2000/svg","line");svgYAxis.setAttribute("class","axis-line");axesSvg.appendChild(svgYAxis);
@@ -617,8 +654,10 @@ const svg=currentExportSvg(),blob=new Blob([svg],{type:"image/svg+xml;charset=ut
 img.onload=()=>{const scale=2,c=document.createElement("canvas");c.width=Math.round(canvas.clientWidth*scale);c.height=Math.round(canvas.clientHeight*scale);const ctx=c.getContext("2d");ctx.scale(scale,scale);ctx.drawImage(img,0,0,canvas.clientWidth,canvas.clientHeight);URL.revokeObjectURL(url);c.toBlob(b=>downloadBlob(b,"phylo3d_trait.png"),"image/png")};
 img.onerror=()=>{URL.revokeObjectURL(url);fail("PNG export failed")};img.src=url
 }
-document.getElementById("reset-view").addEventListener("click",()=>{yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;perspectiveStrength=initialStrength;syncPerspective();render()});
+document.getElementById("reset-view").addEventListener("click",()=>{yaw=initialYaw;pitch=initialPitch;zoom=initialZoom;perspectiveStrength=initialStrength;treeScale=initialTreeScale;traitScale=initialTraitScale;syncPerspective();syncAxisScales();render()});
 perspectiveInput.addEventListener("input",()=>{perspectiveStrength=Number(perspectiveInput.value);syncPerspective();render()});
+treeInput.addEventListener("input",()=>{treeScale=Number(treeInput.value);syncAxisScales();render()});
+traitInput.addEventListener("input",()=>{traitScale=Number(traitInput.value);syncAxisScales();render()});
 document.getElementById("download-svg").addEventListener("click",exportSvg);
 document.getElementById("download-png").addEventListener("click",exportPng);
 
@@ -662,11 +701,13 @@ def build_four_layer_html(
     show_internal_hover: bool = True,
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
+    tree_axis_scale: float = 1.0,
 ) -> str:
     """Build an interactive four-layer WebGL2 HTML visualization string.
 
     Projection is orthographic by default; perspective uses strength 20 unless
-    specified (0-100, where 0 is orthographic).
+    specified (0-100, where 0 is orthographic). The tree/trait axis scales
+    set the starting values for the live width and height controls.
     """
     payload = _build_payload(
         plot_data,
@@ -688,6 +729,7 @@ def build_four_layer_html(
         show_internal_hover=show_internal_hover,
         projection=projection,
         perspective_strength=perspective_strength,
+        tree_axis_scale=tree_axis_scale,
     )
     return _HTML.replace(
         "__PHYLO3D_PAYLOAD__",
@@ -717,6 +759,7 @@ def write_four_layer_html(
     show_internal_hover: bool = True,
     projection: str = "orthographic",
     perspective_strength: Optional[int] = None,
+    tree_axis_scale: float = 1.0,
 ) -> Dict[str, Any]:
     """Write interactive WebGL2 HTML; projection options match build_four_layer_html."""
     payload = _build_payload(
@@ -739,6 +782,7 @@ def write_four_layer_html(
         show_internal_hover=show_internal_hover,
         projection=projection,
         perspective_strength=perspective_strength,
+        tree_axis_scale=tree_axis_scale,
     )
     html = _HTML.replace(
         "__PHYLO3D_PAYLOAD__",

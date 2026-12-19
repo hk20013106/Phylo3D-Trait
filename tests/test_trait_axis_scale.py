@@ -201,3 +201,43 @@ def test_cli_valid_scale_end_to_end(tmp_path):
     content = out_html.read_text(encoding="utf-8")
     assert '"aspectratio"' in content
     assert '"y":0.5' in content or '"y": 0.5' in content
+
+
+def test_tree_axis_scale_changes_only_plotly_x():
+    data = _plot_data()
+    normal = build_figure(data, trait_axis_scale=0.7)
+    wide = build_figure(data, trait_axis_scale=0.7, tree_axis_scale=1.8)
+    assert _aspect(wide) == pytest.approx({"x": 1.4 * 1.8, "y": 0.7, "z": 1.2})
+    original, changed = normal.to_dict(), wide.to_dict()
+    original["layout"]["scene"].pop("aspectratio")
+    changed["layout"]["scene"].pop("aspectratio")
+    assert original == changed
+
+
+@pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf")])
+def test_tree_axis_scale_invalid(bad):
+    from phylo3d_trait.four_layer_renderer import build_four_layer_html
+
+    for renderer in (build_figure, build_four_layer_html):
+        with pytest.raises(ValueError, match="tree_axis_scale"):
+            renderer(_plot_data(), tree_axis_scale=bad)
+
+
+def test_cli_tree_axis_scale_both_backends(tmp_path):
+    import json
+    root = Path(__file__).parent.parent
+    common = ["plot", "-t", str(root / "examples/example1/tree.nwk"),
+              "-v", str(root / "examples/example1/node_values.csv"),
+              "--tree-axis-scale", "1.8", "--trait-axis-scale", "0.7"]
+    for renderer in ("four-layer", "plotly"):
+        out = tmp_path / (renderer + ".html")
+        assert main(common + ["-o", str(out), "--renderer", renderer]) == 0
+        html = out.read_text(encoding="utf-8")
+        if renderer == "four-layer":
+            payload = json.loads(html.split("const DATA=", 1)[1].split(";\n", 1)[0])
+            assert payload["tree_axis_scale"] == 1.8
+            assert payload["trait_axis_scale"] == 0.7
+        else:
+            assert '"aspectratio":{"x":2.52,"y":0.7,"z":1.2}' in html
+    with pytest.raises(SystemExit):
+        main(common + ["-o", str(tmp_path / "invalid.html"), "--tree-axis-scale", "nan"])

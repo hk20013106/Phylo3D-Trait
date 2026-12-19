@@ -318,6 +318,17 @@ def _generate_rescaled_ticks(
     return tickvals, ticktext
 
 
+def _validate_axis_scale(value: float, name: str) -> float:
+    """Validate a positive, finite visual axis multiplier."""
+    try:
+        scale = float(value)
+    except (TypeError, ValueError) as err:
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}") from err
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError(f"{name} must be a finite positive number, got {value!r}")
+    return scale
+
+
 def build_figure(
     plot_data: PlotData,
     title: Optional[str] = None,
@@ -345,6 +356,7 @@ def build_figure(
     show_tip_hover: bool = True,
     show_internal_hover: bool = True,
     projection: Optional[str] = None,
+    tree_axis_scale: float = 1.0,
 ) -> go.Figure:
     """Construct an interactive Plotly 3D Figure in clean publication style with eLife-style camera.
 
@@ -376,6 +388,7 @@ def build_figure(
             aspect ratio and changes nothing else (no trait values, ticks,
             hover, color domain, time or tree-layout geometry). Example: 0.5
             halves the Trait visual height. Must be finite and > 0.
+        tree_axis_scale: Visual scale factor for the Tree Layout (X) axis only.
         tip_label_offset: Outward offset of terminal species labels beyond the
             present plane (``time_min``), expressed as a fraction of the
             Time-before-present span. ``None`` (default) uses
@@ -392,16 +405,8 @@ def build_figure(
     """
     plot_title = title if title is not None else plot_data.title
 
-    try:
-        trait_axis_scale = float(trait_axis_scale)
-    except (TypeError, ValueError) as err:
-        raise ValueError(
-            f"trait_axis_scale must be a finite positive number, got {trait_axis_scale!r}"
-        ) from err
-    if not math.isfinite(trait_axis_scale) or trait_axis_scale <= 0:
-        raise ValueError(
-            f"trait_axis_scale must be a finite positive number, got {trait_axis_scale!r}"
-        )
+    trait_axis_scale = _validate_axis_scale(trait_axis_scale, "trait_axis_scale")
+    tree_axis_scale = _validate_axis_scale(tree_axis_scale, "tree_axis_scale")
 
     if tip_label_offset is not None:
         try:
@@ -764,8 +769,8 @@ def build_figure(
 
     # Calculate default balanced manual aspect ratio.
     # trait_axis_scale multiplies ONLY the Trait (Y) dimension of the existing
-    # aspect-ratio engine; Time (Z) and Tree Layout (X) visual aspects are
-    # untouched, and no scientific coordinate is transformed.
+    # aspect-ratio engine; tree_axis_scale independently adjusts X. Time (Z)
+    # is untouched, and no scientific coordinate is transformed.
     if aspect_ratio is None:
         ratio_x = 1.4
         ratio_y = 1.0
@@ -773,6 +778,7 @@ def build_figure(
         ratio_dict = dict(x=ratio_x, y=ratio_y, z=ratio_z)
     else:
         ratio_dict = dict(aspect_ratio)
+    ratio_dict["x"] = float(ratio_dict.get("x", 1.4)) * tree_axis_scale
     ratio_dict["y"] = float(ratio_dict.get("y", 1.0)) * trait_axis_scale
 
     # Background colors
