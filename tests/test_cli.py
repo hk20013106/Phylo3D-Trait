@@ -370,3 +370,21 @@ def test_cli_configurable_axes_and_hover_flags(tmp_path: Path):
     assert out_html_plotly.exists()
     content2 = out_html_plotly.read_text(encoding="utf-8")
     assert '"visible": false' in content2 or '"visible":false' in content2
+
+
+def test_cli_perspective(tmp_path):
+    root = Path(__file__).parent.parent
+    out = tmp_path / "perspective.html"
+    common = [
+        "plot", "-t", str(root / "examples/example1/tree.nwk"),
+        "-v", str(root / "examples/example1/node_values.csv"),
+        "-o", str(out),
+    ]
+    assert main(common + ["--renderer", "four-layer", "--projection", "perspective",
+                          "--perspective-strength", "20", "--centerline-color", "#000000"]) == 0
+    assert '"perspective_strength":20' in out.read_text(encoding="utf-8")
+    assert main(common + ["--renderer", "plotly", "--projection", "perspective"]) == 0
+    assert '"type":"perspective"' in out.read_text(encoding="utf-8")
+    assert main(common + ["--renderer", "plotly", "--projection", "perspective",
+                          "--perspective-strength", "20"]) != 0
+    assert main(common + ["--renderer", "four-layer", "--perspective-strength", "20"]) != 0

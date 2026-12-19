@@ -409,3 +409,79 @@ def test_four_layer_axes_do_not_draw_box_frame():
     assert axes["y_axis"]["title"] == "Trait value"
     assert axes["z_axis"]["title"] == "Time before present"
     assert axes["x_axis"]["visible"] is False
+
+
+@pytest.mark.parametrize("projection,strength,expected", [
+    ("orthographic", None, 0), ("perspective", None, 20),
+    ("perspective", 0, 0), ("perspective", 100, 100),
+])
+def test_projection_is_camera_only(tmp_path, projection, strength, expected):
+    data = _data()
+    original = write_four_layer_html(data, tmp_path / "original.html", centerline_color="#000000")
+    out = tmp_path / "projection.html"
+    changed = write_four_layer_html(
+        data, out, centerline_color="#000000",
+        projection=projection, perspective_strength=strength,
+    )
+    assert changed["perspective_strength"] == expected
+    assert {k: v for k, v in changed.items() if k != "perspective_strength"} == {
+        k: v for k, v in original.items() if k != "perspective_strength"
+    }
+    assert set(changed["centerline"]["colors"]) == {0.0}
+    assert 'id="perspective-strength"' in out.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"projection": "unknown"}, {"perspective_strength": 20},
+    *[{"projection": "perspective", "perspective_strength": x}
+      for x in [-1, 101, 2.5, float("nan"), True]],
+])
+def test_invalid_projection_options(tmp_path, kwargs):
+    with pytest.raises(ValueError):
+        write_four_layer_html(_data(), tmp_path / "invalid.html", **kwargs)
+
+
+def test_camera_projection_math_in_generated_javascript(tmp_path):
+    """Execute the renderer's real MVP math, not a duplicate Python projection."""
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js is required for the JavaScript camera-matrix test")
+    out = tmp_path / "math.html"
+    payload = write_four_layer_html(_data(), out, projection="perspective")
+    html = out.read_text(encoding="utf-8")
+    code = html[html.index("function norm(v)"):html.index("const axesSvg=")]
+    harness = """
+const assert=require("node:assert/strict");
+const document={getElementById:()=>({value:"",textContent:""})};
+const canvas={width:1000,height:800};
+"""
+    script = harness + "const DATA=" + json.dumps(payload) + ";\n" + code + """
+yaw=0;pitch=0;
+function width(z){const m=mvp();return project(m,[.5,0,z])[0]-project(m,[-.5,0,z])[0]}
+perspectiveStrength=0;
+assert.ok(Math.abs(width(1)-width(-1))<1e-7);
+for(const s of [1,20,100]){
+    perspectiveStrength=s;
+    assert.ok(width(1)>width(-1));
+    for(const y of [0,1,2,3,4,5,6]){
+        yaw=y;
+        for(const p of [-1.45,0,1.45]){
+            pitch=p;
+            const m=mvp();
+            for(const x of DATA.nodes){
+                const q=project(m,x.position);
+                assert.ok(q.every(Number.isFinite));
+                assert.ok(q[2]>-1 && q[2]<1);
+            }
+        }
+    }
+    yaw=0;pitch=0;
+}
+perspectiveStrength=20;const weak=width(1)/width(-1);
+perspectiveStrength=100;assert.ok(width(1)/width(-1)>weak);
+"""
+    subprocess.run([node, "-e", script], check=True, capture_output=True, text=True)

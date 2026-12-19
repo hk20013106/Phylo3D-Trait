@@ -138,6 +138,23 @@ For the complete start-to-finish workflow and six visual parameter demonstration
 
 ---
 
+### Perspective projection
+
+Orthographic projection remains the default. To make distant branches visually
+converge, append these options to your existing plotting command:
+
+```bash
+--renderer four-layer --projection perspective --perspective-strength 20 --centerline-color "#000000"
+```
+
+The WebGL2 HTML includes a Perspective slider (0 = orthographic, 100 = strongest
+perspective), with Reset restoring the original view. Changing projection preserves
+scientific coordinates and trait colors; PNG/SVG export uses the active view.
+The percentage is a Phylo3D-Trait camera-distance scale, not a calibrated SigmaPlot
+setting. Plotly accepts `--projection perspective` but not `--perspective-strength`.
+
+---
+
 ## 5. Examples
 
 ### Beauty Portfolio: presentation controls

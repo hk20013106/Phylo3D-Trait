@@ -595,6 +595,8 @@ python -m phylo3d_trait.cli plot -h
 
 #### Camera, Labels & Viewport
 - `--camera-preset {elife, root_front, tips_front}`: Initial camera angle (default: `elife`).
+- `--projection {orthographic,perspective}`: Camera projection (default: orthographic).
+- `--perspective-strength 0-100`: Four-layer perspective strength; defaults to 20 with perspective selected. The HTML slider can adjust it live and Reset restores the initial setting. This is a renderer-specific strength, not a SigmaPlot-calibrated percentage. Plotly supports the projection switch only.
 - `--tip-label-offset FRACTION`: Outward offset of terminal species labels beyond the present plane, expressed as a fraction of time span (default: `0.03`).
 - `--no-labels`: Disable terminal taxon labels along the Tree Layout axis.
 

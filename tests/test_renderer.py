@@ -546,3 +546,11 @@ def test_previous_pr1_features_no_regression():
     assert label_traces[0].z[0] <= plot_data.time_min
     assert list(label_traces[0].text) == ["A", "B", "C", "D"]
 
+
+
+def test_plotly_perspective_override_preserves_preset():
+    tree = parse_tree("(A:10,B:10);")
+    data = build_plot_data(tree, {"A": 5, "B": 9, compute_stable_node_id(["A","B"]): 7})
+    assert build_figure(data, projection="perspective").layout.scene.camera.projection.type == "perspective"
+    assert build_figure(data).layout.scene.camera.projection.type == "orthographic"
+    assert build_figure(data, custom_camera={"projection": {"type": "perspective"}}).layout.scene.camera.projection.type == "perspective"

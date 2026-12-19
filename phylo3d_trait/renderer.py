@@ -344,6 +344,7 @@ def build_figure(
     show_z_axis: bool = True,
     show_tip_hover: bool = True,
     show_internal_hover: bool = True,
+    projection: Optional[str] = None,
 ) -> go.Figure:
     """Construct an interactive Plotly 3D Figure in clean publication style with eLife-style camera.
 
@@ -364,6 +365,7 @@ def build_figure(
         background: 'white' (default) or 'transparent'.
         camera_preset: Preset camera angle ('elife', 'root_front', 'tips_front', default: 'elife').
         custom_camera: Optional dict to override camera config completely.
+        projection: Optional orthographic/perspective override of the camera projection.
         reverse_colorscale: Reverse only the color mapping while leaving trait
             heights and scientific values unchanged.
         curtain_color_mode: 'height' (default) colors curtains by geometric
@@ -783,6 +785,12 @@ def build_figure(
         camera_cfg = custom_camera
     else:
         camera_cfg = CAMERA_PRESETS.get(camera_preset.lower(), CAMERA_PRESETS["elife"])
+
+    if projection is not None:
+        if projection not in {"orthographic", "perspective"}:
+            raise ValueError("projection must be 'orthographic' or 'perspective'")
+        # Do not mutate shared camera presets or the user's supplied camera.
+        camera_cfg = {**camera_cfg, "projection": {**camera_cfg.get("projection", {}), "type": projection}}
 
     yaxis_cfg = dict(
         visible=show_y_axis,
