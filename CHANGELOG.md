@@ -4,6 +4,8 @@ All notable user-visible changes are documented here.
 
 ## [Unreleased]
 
+- Added independent live tree-width (X) and trait-height (Y) controls to the Four-Layer HTML, with reset/export support, plus the backward-compatible `--tree-axis-scale` option for both renderers.
+
 - Added optional perspective projection to both renderers and an adjustable 0–100 strength slider to Four-Layer WebGL2 HTML. Orthographic remains the default; exports use the active view.
 
 ## [0.3.2] - 2026-09-30

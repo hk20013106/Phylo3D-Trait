@@ -125,6 +125,10 @@ def build_parser() -> argparse.ArgumentParser:
         )
     )
     plot_parser.add_argument(
+        "--tree-axis-scale", type=_positive_finite_float, default=1.0,
+        help="Visual scale factor for the Tree Layout (X) axis only (default: 1.0)."
+    )
+    plot_parser.add_argument(
         "--tip-label-offset", type=_non_negative_finite_float, default=None,
         help=(
             "Outward offset of terminal species labels beyond the present plane, "
@@ -239,6 +243,7 @@ def run_plot(args: argparse.Namespace) -> int:
                 reverse_colorscale=args.reverse_colorscale,
                 curtain_color_mode=args.curtain_color_mode,
                 trait_axis_scale=args.trait_axis_scale,
+                tree_axis_scale=args.tree_axis_scale,
                 tip_label_offset=args.tip_label_offset,
                 show_tip_labels=not args.no_labels,
                 show_centerline=not args.no_centerline,
@@ -278,6 +283,7 @@ def run_plot(args: argparse.Namespace) -> int:
                 reverse_colorscale=args.reverse_colorscale,
                 curtain_color_mode=args.curtain_color_mode,
                 trait_axis_scale=args.trait_axis_scale,
+                tree_axis_scale=args.tree_axis_scale,
                 tip_label_offset=args.tip_label_offset,
                 show_x_axis=not args.no_x_axis,
                 show_y_axis=not args.no_y_axis,

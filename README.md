@@ -153,6 +153,24 @@ scientific coordinates and trait colors; PNG/SVG export uses the active view.
 The percentage is a Phylo3D-Trait camera-distance scale, not a calibrated SigmaPlot
 setting. Plotly accepts `--projection perspective` but not `--perspective-strength`.
 
+### Interactive tree width and trait height
+
+The Four-Layer HTML provides independent **Tree width (X)** and **Trait height (Y)**
+sliders. Drag them at any camera angle to adjust the proportions before exporting
+PNG or SVG. Both default to 1× and normally span 0.25–4×; the range also includes
+the initial CLI value if it lies outside that span. Scroll to zoom out if a wide
+or tall tree exceeds the viewport. Reset restores both initial scales and the camera.
+
+To reproduce a preferred initial shape in either renderer, set:
+
+```bash
+--tree-axis-scale 1.8 --trait-axis-scale 0.7
+```
+
+These are independent visual axis multipliers. Scientific trait values,
+divergence times, colors, and topology remain unchanged. Plotly supports the
+CLI/API scales; the live width and height sliders are Four-Layer controls.
+
 ---
 
 ## 5. Examples

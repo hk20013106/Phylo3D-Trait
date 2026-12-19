@@ -483,5 +483,58 @@ for(const s of [1,20,100]){
 }
 perspectiveStrength=20;const weak=width(1)/width(-1);
 perspectiveStrength=100;assert.ok(width(1)/width(-1)>weak);
+// Independent world-axis controls must scale about the scene center without
+// changing the orthographic size of the other axis or the time coordinates.
+perspectiveStrength=0; yaw=0; pitch=0;
+const before=mvp(),point=[.3,.4,.5],old=project(before,point);
+treeScale=2*initialTreeScale;traitScale=.5*initialTraitScale;
+const after=mvp(),current=project(after,point);
+assert.ok(Math.abs(current[0]-2*old[0])<1e-7);
+assert.ok(Math.abs(current[1]-.5*old[1])<1e-7);
+assert.ok(Math.abs(current[2]-old[2])<1e-7);
+for(const s of [0,20,100]){
+    perspectiveStrength=s;
+    for(const y of [0,1,2,3,4,5,6]){
+        yaw=y;
+        for(const p of [-1.45,0,1.45]){
+            pitch=p;treeScale=4;traitScale=4;
+            const m=mvp();
+            for(const x of DATA.nodes){
+                const q=project(m,x.position);
+                assert.ok(q.every(Number.isFinite));
+                assert.ok(q[2]>-1 && q[2]<1);
+            }
+        }
+    }
+}
+
 """
     subprocess.run([node, "-e", script], check=True, capture_output=True, text=True)
+
+
+def test_axis_scales_preserve_scientific_payload(tmp_path):
+    data = _data()
+    original = write_four_layer_html(data, tmp_path / "normal.html")
+    out = tmp_path / "scaled.html"
+    scaled = write_four_layer_html(data, out, tree_axis_scale=1.8, trait_axis_scale=0.7)
+    factors = [1.8, 0.7, 1]
+    for mesh in ("mesh", "centerline"):
+        assert scaled[mesh]["positions"] == pytest.approx(
+            [p * factors[i % 3] for i, p in enumerate(original[mesh]["positions"])]
+        )
+        assert {k:v for k,v in scaled[mesh].items() if k != "positions"} == {
+            k:v for k,v in original[mesh].items() if k != "positions"
+        }
+    for a,b in zip(original["nodes"], scaled["nodes"]):
+        assert {k:v for k,v in a.items() if k not in ("position","baseline_pos")} == {
+            k:v for k,v in b.items() if k not in ("position","baseline_pos")
+        }
+        for field in ("position", "baseline_pos"):
+            assert b[field] == pytest.approx([p*f for p,f in zip(a[field],factors)])
+    assert original["colorbar"] == scaled["colorbar"]
+    for axis in ("y_axis", "z_axis"):
+        assert [(t["val"],t["text"]) for t in original["axes"][axis]["ticks"]] == [
+            (t["val"],t["text"]) for t in scaled["axes"][axis]["ticks"]
+        ]
+    assert 'id="tree-width"' in out.read_text(encoding="utf-8")
+    assert 'id="trait-height"' in out.read_text(encoding="utf-8")
