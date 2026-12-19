@@ -113,6 +113,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fixed raw trait axis and color range; baseline becomes MIN. Values outside the range are rejected."
     )
     plot_parser.add_argument(
+        "--color-anchor", nargs=2, action="append", metavar=("RAW_VALUE", "COLOR"),
+        help=("Place a color at a raw trait value within --trait-range; repeat at least twice "
+              "and include both range endpoints to define nonlinear color mapping.")
+    )
+    plot_parser.add_argument(
         "--trait-display-offset", type=float, default=None,
         help="Display offset subtracted from raw trait (display_trait = raw_trait - OFFSET). Maps raw trait = OFFSET to display Y = 0."
     )
@@ -234,6 +239,28 @@ def run_plot(args: argparse.Namespace) -> int:
             baseline_raw_value=args.baseline_raw_value,
             trait_display_offset=args.trait_display_offset,
         )
+        if args.color_anchor:
+            if args.trait_range is None:
+                raise ValueError("--color-anchor requires --trait-range MIN MAX")
+            if len(args.color_anchor) < 2:
+                raise ValueError("at least two --color-anchor entries are required")
+            from plotly.colors import validate_colors
+            lo, hi = args.trait_range
+            parsed = []
+            for raw_text, color in args.color_anchor:
+                raw_value = float(raw_text)
+                if not math.isfinite(raw_value) or raw_value < lo or raw_value > hi:
+                    raise ValueError(f"color anchor value {raw_text!r} must be within trait range [{lo}, {hi}]")
+                try:
+                    validate_colors([color])
+                except Exception as err:
+                    raise ValueError(f"invalid color for anchor {raw_text!r}: {color!r}") from err
+                parsed.append((raw_value, color))
+            if any(parsed[i][0] >= parsed[i + 1][0] for i in range(len(parsed) - 1)):
+                raise ValueError("--color-anchor values must be provided in strictly increasing order")
+            if parsed[0][0] != lo or parsed[-1][0] != hi:
+                raise ValueError("--color-anchor must include both --trait-range endpoints")
+            plot_data.colorscale = [[(value - lo) / (hi - lo), color] for value, color in parsed]
         if args.renderer == "four-layer":
             if args.no_mesh:
                 raise ValueError(

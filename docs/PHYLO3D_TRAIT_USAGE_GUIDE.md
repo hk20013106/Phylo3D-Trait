@@ -138,6 +138,7 @@ Frequently used options:
 - `--trait-display-offset`
 - `--trait-display-range`
 - `--trait-range MIN MAX` (fixed raw trait axis and color scale)
+- `--color-anchor VALUE COLOR` (repeat to customize color positions within the fixed range)
 - `--trait-axis-scale` (trait height, Y)
 - `--tree-axis-scale` (tree width, X)
 - `--camera-preset {elife,root_front,tips_front}`
@@ -160,7 +161,11 @@ For comparable plots, e.g. Hb4, use `--trait-range 4.5 13.0` in every command.
 Both backends use the fixed raw interval for height ticks and colors, and replace
 the curtain baseline with the lower bound. Values outside the interval are
 rejected, not truncated. An offset can be combined with this option, but a
-dataset-relative `--trait-display-range` cannot. Color direction is unchanged.
+dataset-relative `--trait-display-range` cannot. Color direction is unchanged. Use repeated `--color-anchor VALUE COLOR` options, in increasing raw-value
+order, including both range endpoints to redistribute the gradient. For Hb4, an
+example places blue at 10:
+`--color-anchor 4.5 "#B2182B" --color-anchor 8 "#65CF60" --color-anchor 10 "#2563EB" --color-anchor 13 "#173B99"`.
+This one mapping is shared by the curtain, trait-colored branch lines, and colorbar.
 
 PNG/SVG export in Four-Layer automatically fits the whole tree and visible labels
 and axes, with room for the colorbar. It preserves orientation, perspective and

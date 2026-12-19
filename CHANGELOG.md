@@ -4,6 +4,8 @@ All notable user-visible changes are documented here.
 
 ## [Unreleased]
 
+- Added generic repeated `--color-anchor VALUE COLOR` stops for non-linear color distribution within a fixed raw trait range, shared by both renderers and colorbars.
+
 - Fixed Four-Layer PNG/SVG export cropping after zooming or stretching; the export fits the complete tree, axes and visible species labels, preserves the active orientation and proportions, and restores the interactive view. Standalone SVG embeds the axis styles.
 - Added optional `--trait-range MIN MAX` for a common raw trait axis/color interval across datasets in both backends; out-of-range data are rejected instead of truncated.
 
